@@ -50,6 +50,8 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `monitoring/alertmanager/alertmanager.yml` | Alertmanager routing and notification receiver (Slack webhook placeholder). |
 | `monitoring/grafana/provisioning/*` | Auto-provisions the Prometheus datasource and AutoShip dashboards on startup. |
 | `monitoring/grafana/dashboards/*` | JSON definitions for the App Overview and Server & Containers dashboards. |
+| `scripts/generate-status.mjs` | Aggregates CI artifacts and previous GitHub Pages history into `dashboard/status.json`. |
+| `dashboard/` | Plain HTML/CSS/JS status dashboard deployed to GitHub Pages with 30s live `/api/health` checks. |
 | `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
 | `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
@@ -149,6 +151,12 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
    ```bash
    ssh -L 9090:localhost:9090 -L 9093:localhost:9093 ubuntu@<EC2_PUBLIC_IP>
    ```
+
+### Milestone 6: GitHub Pages Status Dashboard
+
+1. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
+2. In **Settings → Secrets and variables → Actions → Variables**, set `APP_URL` to `https://<APP_DOMAIN>` (HTTPS is required so the HTTPS Pages dashboard can poll `/api/health` without mixed-content blocking).
+3. On every `main` push (even if a stage fails), stage 10 runs `scripts/generate-status.mjs` to write `dashboard/status.json` (keeping the last 20 history entries) and deploys `dashboard/` via `actions/deploy-pages`.
 
 ## Destroying the Cloud Environment
 

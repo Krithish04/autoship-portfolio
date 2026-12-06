@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AutoShip Status Dashboard</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="container header">
+      <div>
+        <h1>AutoShip Status</h1>
+        <p class="subtitle">Automated CI/CD, Infrastructure &amp; Live Health</p>
+      </div>
+      <div class="header-actions">
+        <button id="theme-toggle" class="btn" type="button" aria-label="Toggle theme">
+          Theme
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="error-banner" class="banner banner-error hidden" role="alert"></div>
+
+      <section class="grid-2">
+        <article class="card">
+          <h2>Live App Health</h2>
+          <div class="health-row">
+            <span id="health-dot" class="dot dot-unknown"></span>
+            <strong id="health-status">Checking...</strong>
+            <span id="health-latency" class="muted"></span>
+          </div>
+          <p id="health-meta" class="muted small">Polls /api/health every 30 seconds</p>
+        </article>
+
+        <article class="card">
+          <h2>Deployed Version</h2>
+          <p class="mono" id="version-sha">—</p>
+          <p id="version-message" class="small">—</p>
+          <p id="version-meta" class="muted small">—</p>
+        </article>
+      </section>
+
+      <section class="card links-bar" id="links-bar">
+        <a id="link-live" href="#" target="_blank" rel="noopener noreferrer" class="btn hidden">Live Site</a>
+        <a id="link-repo" href="#" target="_blank" rel="noopener noreferrer" class="btn hidden">Repository</a>
+        <a id="link-run" href="#" target="_blank" rel="noopener noreferrer" class="btn hidden">Latest Workflow Run</a>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>Latest Pipeline Stages</h2>
+          <span id="run-summary" class="badge">—</span>
+        </div>
+        <div id="stages-list" class="stages-grid"></div>
+      </section>
+
+      <section class="grid-3">
+        <article class="card">
+          <h2>Security (Trivy)</h2>
+          <div id="security-summary" class="metrics-list"></div>
+        </article>
+
+        <article class="card">
+          <h2>Tests &amp; Coverage</h2>
+          <div id="tests-summary" class="metrics-list"></div>
+        </article>
+
+        <article class="card">
+          <h2>Lighthouse Scores</h2>
+          <div id="lighthouse-summary" class="metrics-list"></div>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>Deployment History (Last 20)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Commit</th>
+                <th>Result</th>
+                <th>Rollback</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="container footer muted small">
+      <span id="generated-at">Last updated: —</span>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

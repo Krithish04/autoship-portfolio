@@ -63,7 +63,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-coverage
-          path: app/coverage/coverage-summary.json
+          path: |
+            app/coverage/coverage-summary.json
+            app/coverage/test-results.json
           if-no-files-found: ignore
 
   # Stage 3: Lighthouse CI quality gate on built Next.js app
@@ -96,6 +98,14 @@ jobs:
           configPath: ./lighthouserc.json
           uploadArtifacts: true
           temporaryPublicStorage: false
+
+      - name: Upload Lighthouse JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: .lighthouseci/lhr-*.json
+          if-no-files-found: ignore
 
   # Stage 4 & 5: Trivy fs scan -> Docker build -> Trivy image scan -> Push to GHCR
   build_and_scan:
@@ -346,3 +356,63 @@ jobs:
       - name: Clean up SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key
+
+  # Stage 10: Generate status.json and deploy static dashboard to GitHub Pages (always runs on main)
+  publish_status:
+    name: "10. Publish Status Dashboard"
+    runs-on: ubuntu-latest
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, test, lighthouse, build_and_scan, infra, deploy]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Download CI artifacts
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: artifacts
+
+      - name: Generate dashboard/status.json
+        env:
+          ARTIFACTS_DIR: artifacts
+          STATUS_OUTPUT: dashboard/status.json
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          LIVE_SITE_URL: ${{ vars.APP_URL }}
+          PREVIOUS_STATUS_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/status.json
+          STAGE_LINT: ${{ needs.lint.result }}
+          STAGE_TEST: ${{ needs.test.result }}
+          STAGE_LIGHTHOUSE: ${{ needs.lighthouse.result }}
+          STAGE_BUILD: ${{ needs.build_and_scan.result }}
+          STAGE_INFRA: ${{ needs.infra.result }}
+          STAGE_DEPLOY: ${{ needs.deploy.result }}
+          ROLLED_BACK: ${{ needs.deploy.outputs.rolled_back || 'false' }}
+          RUN_RESULT: ${{ needs.deploy.result }}
+        run: node scripts/generate-status.mjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
