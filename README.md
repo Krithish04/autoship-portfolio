@@ -4,20 +4,36 @@ Automated CI/CD, Infrastructure-as-Code, and monitoring platform that takes a Ne
 
 ## Architecture
 
-```text
-git push (main / PR)
-   │
-   ▼
-GitHub Actions CI/CD
-   ├─ PRs & main: Lint -> Test -> Lighthouse CI -> Trivy Scan -> Docker Build & Push (GHCR)
-   └─ main only:  Terraform (OIDC) -> Deploy (Docker Compose) -> Health Verify -> Auto Rollback -> Publish status.json (GitHub Pages)
-   │
-   ▼
-AWS EC2 (Ubuntu LTS + Elastic IP)
-   ├─ Next.js App (:3000)
-   ├─ Prometheus (:9090, private) + Blackbox Exporter + Node Exporter + cAdvisor
-   ├─ Grafana (:3001, private / IP-restricted)
-   └─ Alertmanager (:9093, private) -> Email / Slack
+```mermaid
+flowchart LR
+  Dev["git push / PR"] --> GHA["GitHub Actions CI/CD"]
+  subgraph CI["Stages 1-5 (PR & main)"]
+    GHA --> Lint["1. Lint"]
+    Lint --> Test["2. Test + Coverage"]
+    Test --> LH["3. Lighthouse CI"]
+    Test --> Trivy["4. Trivy FS + Image"]
+    Trivy --> GHCR["5. Push to GHCR (main)"]
+  end
+  subgraph CD["Stages 6-10 (main only)"]
+    GHCR --> TF["6. Terraform (OIDC)"]
+    TF --> Deploy["7. Docker Compose Deploy"]
+    Deploy --> Verify["8. Poll /api/health"]
+    Verify -->|Fail| Rollback["9. Auto Rollback"]
+    Verify -->|Always| Pages["10. GitHub Pages status.json"]
+    Rollback --> Pages
+  end
+  subgraph AWS["AWS EC2 (Ubuntu LTS + Elastic IP)"]
+    App["Next.js App (:3000)"]
+    Prom["Prometheus (:9090, local)"]
+    BB["Blackbox + Node + cAdvisor"]
+    Graf["Grafana (:3001, IP-restricted)"]
+    AM["Alertmanager (:9093, local)"]
+    BB --> Prom
+    Prom --> Graf
+    Prom --> AM
+  end
+  Deploy --> App
+  Pages -->|30s CORS /api/health| App
 ```
 
 ## Repository Structure
@@ -52,11 +68,22 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `monitoring/grafana/dashboards/*` | JSON definitions for the App Overview and Server & Containers dashboards. |
 | `scripts/generate-status.mjs` | Aggregates CI artifacts and previous GitHub Pages history into `dashboard/status.json`. |
 | `dashboard/` | Plain HTML/CSS/JS status dashboard deployed to GitHub Pages with 30s live `/api/health` checks. |
-| `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
-| `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
-| `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
-| `docker-compose.yml` | App and monitoring stack for the EC2 server *(Milestone 3 & 5)*. |
-| `dashboard/` | Static GitHub Pages status dashboard *(Milestone 6)*. |
+| `docker-compose.yml` | Runs `app`, `prometheus`, `blackbox-exporter`, `node-exporter`, `cadvisor`, `alertmanager`, and `grafana`. |
+
+## GitHub Secrets & Variables
+
+| Name | Type | Purpose |
+| --- | --- | --- |
+| `AWS_OIDC_ROLE_ARN` | Secret | IAM role ARN assumed by GitHub Actions via OIDC |
+| `TF_STATE_BUCKET` | Secret | S3 bucket name for remote Terraform state |
+| `OWNER_CIDR` | Secret | `<YOUR_PUBLIC_IP>/32` for SSH and Grafana access |
+| `EC2_SSH_PUBLIC_KEY` | Secret | SSH public key provisioned on EC2 by Terraform |
+| `EC2_SSH_KEY` | Secret | Matching private SSH key used by stage 7–9 |
+| `EC2_USER` | Secret | SSH user (`ubuntu`) |
+| `EC2_HOST` | Secret | Optional override for EC2 IP (auto-read from Terraform output if unset) |
+| `BUDGET_ALERT_EMAIL` | Secret | `<ALERT_EMAIL>` for AWS Budget notifications |
+| `AWS_REGION` | Variable | `<AWS_REGION>` (defaults to `us-east-1`) |
+| `APP_URL` | Variable | Public HTTPS URL (`https://<APP_DOMAIN>`) for the status dashboard |
 
 ## Placeholders Reference
 
@@ -181,3 +208,13 @@ If you are removing the remote state bucket itself, empty its versions first in 
 | Vulnerabilities blocked | |
 | Lighthouse scores (Perf / A11y / BP / SEO) | |
 | Recovery time after forced crash | |
+
+## Screenshots & Demo Video
+
+*(Add links and screenshots after live pipeline runs.)*
+
+- GitHub Actions full pipeline run: `<!-- add screenshot -->`
+- Grafana Overview & Server dashboards: `<!-- add screenshot -->`
+- Alertmanager SiteDown notification: `<!-- add screenshot -->`
+- GitHub Pages status dashboard: `<!-- add screenshot -->`
+- Demo video: `<!-- add link -->`
