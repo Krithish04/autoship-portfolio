@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.previous-tag
 *.pem
 *.key
 portfolio-next.zip

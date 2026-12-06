@@ -32,8 +32,12 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `app/.dockerignore` | Excludes `node_modules`, `.next`, `.git`, `.env*`, and `coverage` from the Docker build context. |
 | `app/vitest.config.ts` | Vitest configuration with `jsdom` environment, `@/` alias, and `v8` coverage. |
 | `app/__tests__/` | Smoke tests for `/api/health` and the home page (`Home`). |
-| `.github/workflows/ci-cd.yml` | GitHub Actions workflow running stages 1–5 (Lint, Test, Lighthouse, Trivy, GHCR Build/Push). |
+| `.github/workflows/ci-cd.yml` | GitHub Actions workflow running stages 1–5 (CI) and 7–9 (Deploy, Verify, Rollback). |
 | `lighthouserc.json` | Lighthouse CI thresholds for Performance (`>= 0.75`), Accessibility (`>= 0.90`), and SEO (`>= 0.90`). |
+| `docker-compose.yml` | Runs the production `app` container on port `80` (mapped to `3000`) with a `/api/health` healthcheck. |
+| `scripts/deploy.sh` | Saves the previous image tag, pulls the new GHCR tag, and restarts `app` via Docker Compose. |
+| `scripts/verify.sh` | Polls `/api/health` 10 times (6s apart) checking for HTTP `200` and the expected `version`. |
+| `scripts/rollback.sh` | Restores the previous image tag from `.previous-tag` and re-verifies `/api/health`. |
 | `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
 | `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
@@ -83,6 +87,16 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
 4. Open a pull request or push to `main` to trigger the workflow:
    - **PRs:** run stages 1–5 and build/scan the Docker image without pushing to GHCR.
    - **`main` pushes:** push the verified image to `ghcr.io/<GITHUB_USERNAME>/autoship-app:<git-sha>` and `:latest`.
+
+### Milestone 3: Cloud Deployment, Verify & Rollback (Stages 7–9)
+
+1. Provision an Ubuntu LTS server (manually in Milestone 3, replaced by Terraform in Milestone 4) with Docker and Docker Compose installed, and ports `80`/`443` + SSH open.
+2. In GitHub **Settings → Environments**, create a `production` environment (optionally enable **Required reviewers** for manual deploy approval).
+3. Add these GitHub Actions secrets:
+   - `EC2_HOST` — public IP or `<APP_DOMAIN>` of the server
+   - `EC2_USER` — SSH username (e.g., `ubuntu`)
+   - `EC2_SSH_KEY` — private SSH key matching the server's authorized key
+4. Push to `main`: stage 7 deploys to `/opt/autoship`, stage 8 polls `/api/health`, and stage 9 automatically rolls back to `.previous-tag` if verification fails.
 
 ## Destroying the Cloud Environment
 
