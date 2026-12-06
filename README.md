@@ -32,7 +32,8 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `app/.dockerignore` | Excludes `node_modules`, `.next`, `.git`, `.env*`, and `coverage` from the Docker build context. |
 | `app/vitest.config.ts` | Vitest configuration with `jsdom` environment, `@/` alias, and `v8` coverage. |
 | `app/__tests__/` | Smoke tests for `/api/health` and the home page (`Home`). |
-| `.github/workflows/` | GitHub Actions CI/CD workflow *(Milestone 2+)*. |
+| `.github/workflows/ci-cd.yml` | GitHub Actions workflow running stages 1–5 (Lint, Test, Lighthouse, Trivy, GHCR Build/Push). |
+| `lighthouserc.json` | Lighthouse CI thresholds for Performance (`>= 0.75`), Accessibility (`>= 0.90`), and SEO (`>= 0.90`). |
 | `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
 | `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
@@ -73,6 +74,15 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
    docker run --rm -p 3000:3000 autoship-app:test
    curl http://localhost:3000/api/health
    ```
+
+### Milestone 2: CI Pipeline (Stages 1–5)
+
+1. Push this repository to GitHub under `<GITHUB_USERNAME>/autoship-devops`.
+2. In **Settings → Actions → General**, ensure **Read and write permissions** is enabled (or `packages: write` in the workflow).
+3. In **Settings → Branches**, add a branch protection rule on `main` requiring status checks (`1. Lint`, `2. Test`, `3. Lighthouse CI`, `4-5. Security Scan & Build`) to pass before merging.
+4. Open a pull request or push to `main` to trigger the workflow:
+   - **PRs:** run stages 1–5 and build/scan the Docker image without pushing to GHCR.
+   - **`main` pushes:** push the verified image to `ghcr.io/<GITHUB_USERNAME>/autoship-app:<git-sha>` and `:latest`.
 
 ## Destroying the Cloud Environment
 

@@ -27,5 +27,9 @@ tfplan
 .DS_Store
 Thumbs.db
 
+# CI artifacts if run locally
+.lighthouseci/
+trivy-*.json
+
 AutoShip PRD.md
 portfolio-next.zip
