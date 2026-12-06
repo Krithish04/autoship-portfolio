@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: autoship-app
+  labels:
+    app: autoship-app
+spec:
+  # k3s ServiceLB binds port 80 on the EC2 node to targetPort 3000
+  type: LoadBalancer
+  selector:
+    app: autoship-app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 3000

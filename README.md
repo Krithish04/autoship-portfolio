@@ -69,6 +69,9 @@ flowchart LR
 | `scripts/generate-status.mjs` | Aggregates CI artifacts and previous GitHub Pages history into `dashboard/status.json`. |
 | `dashboard/` | Plain HTML/CSS/JS status dashboard deployed to GitHub Pages with 30s live `/api/health` checks. |
 | `docker-compose.yml` | Runs `app`, `prometheus`, `blackbox-exporter`, `node-exporter`, `cadvisor`, `alertmanager`, and `grafana`. |
+| `infra/k8s/deployment.yaml` | *(Stretch)* k3s `Deployment` with `RollingUpdate` strategy and `/api/health` readiness/liveness probes. |
+| `infra/k8s/service.yaml` | *(Stretch)* k3s `LoadBalancer` `Service` exposing port `80 -> 3000`. |
+| `scripts/deploy-k3s.sh` | *(Stretch)* Applies k3s manifests, rolls out the new image tag, and runs `kubectl rollout undo` on failure. |
 
 ## GitHub Secrets & Variables
 
@@ -184,6 +187,21 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
 1. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
 2. In **Settings → Secrets and variables → Actions → Variables**, set `APP_URL` to `https://<APP_DOMAIN>` (HTTPS is required so the HTTPS Pages dashboard can poll `/api/health` without mixed-content blocking).
 3. On every `main` push (even if a stage fails), stage 10 runs `scripts/generate-status.mjs` to write `dashboard/status.json` (keeping the last 20 history entries) and deploys `dashboard/` via `actions/deploy-pages`.
+
+### Milestone 8 (Stretch): k3s Kubernetes Deployment
+
+1. Install k3s on an Ubuntu EC2 instance (replaces Docker Compose for app hosting):
+   ```bash
+   curl -sfL https://get.k3s.io | sh -
+   ```
+2. Create runtime secrets in Kubernetes (never commit secrets):
+   ```bash
+   kubectl create secret generic autoship-secrets --from-env-file=.env
+   ```
+3. Deploy or update with rolling updates and `/api/health` probes:
+   ```bash
+   ./scripts/deploy-k3s.sh ghcr.io/<GITHUB_USERNAME>/autoship-app <git-sha>
+   ```
 
 ## Destroying the Cloud Environment
 
