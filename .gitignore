@@ -1,0 +1,31 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+portfolio-next.zip
+app/tsconfig.tsbuildinfo
+
+# Node / Next.js
+node_modules/
+app/node_modules/
+app/.next/
+app/out/
+app/coverage/
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+*.tfvars
+!*.tfvars.example
+tfplan
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+AutoShip PRD.md
+portfolio-next.zip

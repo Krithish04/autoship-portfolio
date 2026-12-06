@@ -1,0 +1,91 @@
+# AutoShip
+
+Automated CI/CD, Infrastructure-as-Code, and monitoring platform that takes a Next.js application from `git push` on GitHub to a live, monitored AWS EC2 instance with automatic rollback and a public GitHub Pages status dashboard.
+
+## Architecture
+
+```text
+git push (main / PR)
+   │
+   ▼
+GitHub Actions CI/CD
+   ├─ PRs & main: Lint -> Test -> Lighthouse CI -> Trivy Scan -> Docker Build & Push (GHCR)
+   └─ main only:  Terraform (OIDC) -> Deploy (Docker Compose) -> Health Verify -> Auto Rollback -> Publish status.json (GitHub Pages)
+   │
+   ▼
+AWS EC2 (Ubuntu LTS + Elastic IP)
+   ├─ Next.js App (:3000)
+   ├─ Prometheus (:9090, private) + Blackbox Exporter + Node Exporter + cAdvisor
+   ├─ Grafana (:3001, private / IP-restricted)
+   └─ Alertmanager (:9093, private) -> Email / Slack
+```
+
+## Repository Structure
+
+| Path | Purpose |
+| --- | --- |
+| `.gitignore` | Blocks secrets, `.env*` files, `node_modules/`, `.next/`, `portfolio-next.zip`, and Terraform state from being committed. |
+| `app/` | Next.js portfolio copy with `Dockerfile`, `/api/health`, lint, and Vitest smoke tests *(Milestone 1)*. |
+| `app/next.config.mjs` | Sets `output: "standalone"` so Docker copies only the minimal `server.js` bundle. |
+| `app/app/api/health/route.ts` | `GET /api/health` returning `{"status":"ok","version":"<APP_VERSION>"}` with CORS headers for the status dashboard. |
+| `app/Dockerfile` | Multi-stage `node:20-alpine` build (`deps`, `builder`, `runner`) running as non-root `nextjs` user on port `3000`. |
+| `app/.dockerignore` | Excludes `node_modules`, `.next`, `.git`, `.env*`, and `coverage` from the Docker build context. |
+| `app/vitest.config.ts` | Vitest configuration with `jsdom` environment, `@/` alias, and `v8` coverage. |
+| `app/__tests__/` | Smoke tests for `/api/health` and the home page (`Home`). |
+| `.github/workflows/` | GitHub Actions CI/CD workflow *(Milestone 2+)*. |
+| `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
+| `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
+| `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
+| `docker-compose.yml` | App and monitoring stack for the EC2 server *(Milestone 3 & 5)*. |
+| `dashboard/` | Static GitHub Pages status dashboard *(Milestone 6)*. |
+
+## Placeholders Reference
+
+Replace these placeholders when configuring GitHub Secrets, Terraform variables, and monitoring config:
+
+| Placeholder | Description | Where used |
+| --- | --- | --- |
+| `<AWS_ACCOUNT_ID>` | 12-digit AWS account ID | Terraform, OIDC role ARN |
+| `<AWS_REGION>` | AWS region (e.g., `us-east-1`) | Terraform, GitHub Actions |
+| `<GITHUB_USERNAME>` | GitHub username or org | GHCR image name, OIDC trust policy, dashboard links |
+| `<APP_DOMAIN>` | Public domain or Elastic IP URL for the app | Blackbox Exporter, CORS, Lighthouse, README |
+
+## Setup Steps
+
+### Milestone 1: Local App & Container
+
+1. Install dependencies:
+   ```bash
+   cd app
+   npm ci
+   ```
+2. Run lint and formatting checks:
+   ```bash
+   npm run lint
+   ```
+3. Run unit/smoke tests with coverage (on Linux/CI, or inside Docker if Windows Application Control blocks native `.node` addons):
+   ```bash
+   npm test
+   ```
+4. Build and run the production container:
+   ```bash
+   docker build --build-arg APP_VERSION=local-test -t autoship-app:test ./app
+   docker run --rm -p 3000:3000 autoship-app:test
+   curl http://localhost:3000/api/health
+   ```
+
+## Destroying the Cloud Environment
+
+*(To be documented in Milestone 4 when Terraform is added.)*
+
+## Measured Results
+
+*(Left empty until real pipeline runs produce measurements.)*
+
+| Metric | Value |
+| --- | --- |
+| Manual vs. automated deployment time | |
+| Pipeline duration (push to live) | |
+| Vulnerabilities blocked | |
+| Lighthouse scores (Perf / A11y / BP / SEO) | |
+| Recovery time after forced crash | |
