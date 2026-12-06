@@ -38,6 +38,12 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `scripts/deploy.sh` | Saves the previous image tag, pulls the new GHCR tag, and restarts `app` via Docker Compose. |
 | `scripts/verify.sh` | Polls `/api/health` 10 times (6s apart) checking for HTTP `200` and the expected `version`. |
 | `scripts/rollback.sh` | Restores the previous image tag from `.previous-tag` and re-verifies `/api/health`. |
+| `infra/terraform/main.tf` | Root Terraform config wiring `network`, `compute`, `oidc_iam`, `state_bucket`, and `budget` modules. |
+| `infra/terraform/variables.tf` | Input variables for region, owner CIDR, SSH key, GitHub repo, state bucket, and budget email. |
+| `infra/terraform/outputs.tf` | Outputs `public_ip`, `app_url`, `github_oidc_role_arn`, and `state_bucket_name`. |
+| `infra/terraform/terraform.tfvars.example` | Example variable values using placeholders (never commit `terraform.tfvars`). |
+| `infra/terraform/backend.hcl.example` | Example S3 remote backend configuration. |
+| `infra/terraform/modules/*` | Reusable Terraform modules (`network`, `compute`, `oidc_iam`, `state_bucket`, `budget`). |
 | `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
 | `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
@@ -54,6 +60,8 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
 | `<AWS_REGION>` | AWS region (e.g., `us-east-1`) | Terraform, GitHub Actions |
 | `<GITHUB_USERNAME>` | GitHub username or org | GHCR image name, OIDC trust policy, dashboard links |
 | `<APP_DOMAIN>` | Public domain or Elastic IP URL for the app | Blackbox Exporter, CORS, Lighthouse, README |
+| `<YOUR_PUBLIC_IP>` | Your public IPv4 address for SSH and Grafana access | `terraform.tfvars`, `OWNER_CIDR` secret |
+| `<ALERT_EMAIL>` | Email address for AWS Budget and Alertmanager notifications | `terraform.tfvars`, `BUDGET_ALERT_EMAIL` secret |
 
 ## Setup Steps
 
@@ -98,9 +106,41 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
    - `EC2_SSH_KEY` — private SSH key matching the server's authorized key
 4. Push to `main`: stage 7 deploys to `/opt/autoship`, stage 8 polls `/api/health`, and stage 9 automatically rolls back to `.previous-tag` if verification fails.
 
+### Milestone 4: Infrastructure as Code (Terraform + OIDC)
+
+1. Copy the example files and fill in your values locally (never commit these files):
+   ```bash
+   cd infra/terraform
+   cp terraform.tfvars.example terraform.tfvars
+   cp backend.hcl.example backend.hcl
+   ```
+2. Validate formatting and syntax locally (without touching AWS):
+   ```bash
+   terraform fmt -check -recursive
+   terraform init -backend=false
+   terraform validate
+   ```
+3. Bootstrap once from your machine with AWS CLI credentials:
+   - Create the S3 state bucket (`aws s3api create-bucket ...`) or run initial `terraform apply` with local state, then migrate to S3 with `terraform init -backend-config=backend.hcl -migrate-state`.
+4. Add the Terraform outputs/inputs to GitHub Secrets & Variables:
+   - Secret `AWS_OIDC_ROLE_ARN` = `github_oidc_role_arn` output
+   - Secret `TF_STATE_BUCKET` = `autoship-tfstate-<AWS_ACCOUNT_ID>`
+   - Secret `OWNER_CIDR` = `<YOUR_PUBLIC_IP>/32`
+   - Secret `EC2_SSH_PUBLIC_KEY` = matching SSH public key
+   - Secret `BUDGET_ALERT_EMAIL` = `<ALERT_EMAIL>`
+   - Variable `AWS_REGION` = `<AWS_REGION>`
+
 ## Destroying the Cloud Environment
 
-*(To be documented in Milestone 4 when Terraform is added.)*
+To tear down all AWS resources created by Terraform and stop all charges:
+
+```bash
+cd infra/terraform
+terraform init -backend-config=backend.hcl
+terraform destroy
+```
+
+If you are removing the remote state bucket itself, empty its versions first in the AWS CLI or console before deleting the bucket.
 
 ## Measured Results
 

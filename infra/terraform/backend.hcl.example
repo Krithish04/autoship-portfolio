@@ -1,0 +1,4 @@
+bucket  = "autoship-tfstate-<AWS_ACCOUNT_ID>"
+key     = "autoship/terraform.tfstate"
+region  = "<AWS_REGION>"
+encrypt = true

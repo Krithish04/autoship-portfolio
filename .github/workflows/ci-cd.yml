@@ -13,6 +13,7 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 jobs:
   # Stage 1: ESLint + Prettier
@@ -197,12 +198,97 @@ jobs:
             APP_VERSION=${{ github.sha }}
           cache-from: type=gha
 
+  # Stage 6: Terraform fmt/validate (always) + plan on PR / apply on main via OIDC
+  infra:
+    name: "6. Infrastructure (Terraform)"
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    outputs:
+      public_ip: ${{ steps.tf_output.outputs.public_ip }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform fmt check
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+
+      - name: Terraform validate (offline)
+        working-directory: infra/terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Configure AWS credentials via GitHub OIDC
+        if: env.HAS_AWS_OIDC == 'true'
+        env:
+          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Terraform init (remote S3 state)
+        if: env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
+        working-directory: infra/terraform
+        env:
+          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=autoship/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION || 'us-east-1' }}" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform plan (Pull Request)
+        if: github.event_name == 'pull_request' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
+        working-directory: infra/terraform
+        env:
+          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
+          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          TF_VAR_owner_cidr: ${{ secrets.OWNER_CIDR }}
+          TF_VAR_ssh_public_key: ${{ secrets.EC2_SSH_PUBLIC_KEY }}
+          TF_VAR_github_repo: ${{ github.repository }}
+          TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_app_image: ghcr.io/${{ github.repository_owner }}/autoship-app
+          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        run: terraform plan -input=false
+
+      - name: Terraform apply (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
+        working-directory: infra/terraform
+        env:
+          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
+          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          TF_VAR_owner_cidr: ${{ secrets.OWNER_CIDR }}
+          TF_VAR_ssh_public_key: ${{ secrets.EC2_SSH_PUBLIC_KEY }}
+          TF_VAR_github_repo: ${{ github.repository }}
+          TF_VAR_state_bucket_name: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_app_image: ghcr.io/${{ github.repository_owner }}/autoship-app
+          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        run: terraform apply -auto-approve -input=false
+
+      - name: Export Terraform public_ip output
+        id: tf_output
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
+        working-directory: infra/terraform
+        env:
+          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
+        run: echo "public_ip=$(terraform output -raw public_ip)" >> "$GITHUB_OUTPUT"
+
   # Stages 7-9: Deploy to EC2, verify /api/health, and auto-rollback on failure
   deploy:
     name: "7-9. Deploy, Verify & Rollback"
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build_and_scan]
+    needs: [build_and_scan, infra]
     environment: production
     outputs:
       rolled_back: ${{ steps.deploy_verify.outputs.rolled_back }}
@@ -212,7 +298,7 @@ jobs:
       - name: Prepare SSH key
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
-          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_HOST: ${{ secrets.EC2_HOST || needs.infra.outputs.public_ip }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
@@ -222,7 +308,7 @@ jobs:
       - name: Copy Compose and deploy scripts to server
         env:
           EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_HOST: ${{ secrets.EC2_HOST || needs.infra.outputs.public_ip }}
         run: |
           ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" "mkdir -p /opt/autoship/scripts"
           scp -i ~/.ssh/deploy_key docker-compose.yml "${EC2_USER}@${EC2_HOST}:/opt/autoship/docker-compose.yml"
@@ -233,7 +319,7 @@ jobs:
         id: deploy_verify
         env:
           EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_HOST: ${{ secrets.EC2_HOST || needs.infra.outputs.public_ip }}
           APP_IMAGE: ${{ needs.build_and_scan.outputs.image }}
           APP_TAG: ${{ needs.build_and_scan.outputs.tag }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
