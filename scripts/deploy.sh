@@ -33,5 +33,5 @@ EOF
 echo "Pulling ${IMAGE}:${NEW_TAG}..."
 docker compose --env-file "${ENV_FILE}" pull app
 
-echo "Starting app container..."
-docker compose --env-file "${ENV_FILE}" up -d --remove-orphans app
+echo "Starting app and monitoring stack..."
+docker compose --env-file "${ENV_FILE}" up -d --remove-orphans

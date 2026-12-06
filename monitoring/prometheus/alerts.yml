@@ -1,0 +1,62 @@
+groups:
+  - name: autoship-alerts
+    rules:
+      # 1. Site down: Blackbox probe fails for 1 minute
+      - alert: SiteDown
+        expr: probe_success == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Site down ({{ $labels.instance }})"
+          description: "Blackbox HTTP probe has failed for more than 1 minute."
+
+      # 2. Slow responses: Probe duration above 2 seconds for 5 minutes
+      - alert: SlowResponses
+        expr: probe_duration_seconds > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow responses on {{ $labels.instance }}"
+          description: "Probe duration has exceeded 2s for 5 minutes (current: {{ $value }}s)."
+
+      # 3. High CPU: CPU above 80% for 5 minutes
+      - alert: HighCPU
+        expr: (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage has been above 80% for 5 minutes."
+
+      # 4. Low disk: Free disk below 15%
+      - alert: LowDisk
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) * 100 < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Free root disk space is below 15%."
+
+      # 5. Certificate expiring: Less than 14 days remaining
+      - alert: CertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS certificate expiring soon ({{ $labels.instance }})"
+          description: "TLS certificate expires in less than 14 days."
+
+      # 6. Container restarting: More than 3 restarts in 10 minutes
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{name!=""}[10m]) > 3
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.name }} is restarting frequently"
+          description: "Container {{ $labels.name }} restarted more than 3 times in the last 10 minutes."

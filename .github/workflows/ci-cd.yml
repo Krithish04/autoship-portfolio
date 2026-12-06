@@ -305,13 +305,14 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
 
-      - name: Copy Compose and deploy scripts to server
+      - name: Copy Compose, monitoring configs, and deploy scripts to server
         env:
           EC2_USER: ${{ secrets.EC2_USER }}
           EC2_HOST: ${{ secrets.EC2_HOST || needs.infra.outputs.public_ip }}
         run: |
-          ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" "mkdir -p /opt/autoship/scripts"
+          ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" "mkdir -p /opt/autoship/scripts /opt/autoship/monitoring"
           scp -i ~/.ssh/deploy_key docker-compose.yml "${EC2_USER}@${EC2_HOST}:/opt/autoship/docker-compose.yml"
+          scp -i ~/.ssh/deploy_key -r monitoring/* "${EC2_USER}@${EC2_HOST}:/opt/autoship/monitoring/"
           scp -i ~/.ssh/deploy_key scripts/deploy.sh scripts/verify.sh scripts/rollback.sh "${EC2_USER}@${EC2_HOST}:/opt/autoship/scripts/"
           ssh -i ~/.ssh/deploy_key "${EC2_USER}@${EC2_HOST}" "chmod +x /opt/autoship/scripts/*.sh"
 

@@ -44,6 +44,12 @@ AWS EC2 (Ubuntu LTS + Elastic IP)
 | `infra/terraform/terraform.tfvars.example` | Example variable values using placeholders (never commit `terraform.tfvars`). |
 | `infra/terraform/backend.hcl.example` | Example S3 remote backend configuration. |
 | `infra/terraform/modules/*` | Reusable Terraform modules (`network`, `compute`, `oidc_iam`, `state_bucket`, `budget`). |
+| `monitoring/prometheus/prometheus.yml` | 15s scrape config for Prometheus, Node Exporter, cAdvisor, and Blackbox Exporter. |
+| `monitoring/prometheus/alerts.yml` | Six alert rules: `SiteDown`, `SlowResponses`, `HighCPU`, `LowDisk`, `CertificateExpiring`, `ContainerRestarting`. |
+| `monitoring/blackbox/blackbox.yml` | HTTP 2xx probe configuration for Blackbox Exporter. |
+| `monitoring/alertmanager/alertmanager.yml` | Alertmanager routing and notification receiver (Slack webhook placeholder). |
+| `monitoring/grafana/provisioning/*` | Auto-provisions the Prometheus datasource and AutoShip dashboards on startup. |
+| `monitoring/grafana/dashboards/*` | JSON definitions for the App Overview and Server & Containers dashboards. |
 | `scripts/` | Deploy, rollback, and `status.json` generator scripts *(Milestone 3 & 6)*. |
 | `infra/terraform/` | AWS infrastructure as code with remote S3 state and GitHub OIDC *(Milestone 4)*. |
 | `monitoring/` | Prometheus, Alertmanager, Grafana, and Blackbox Exporter configs *(Milestone 5)*. |
@@ -62,6 +68,7 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
 | `<APP_DOMAIN>` | Public domain or Elastic IP URL for the app | Blackbox Exporter, CORS, Lighthouse, README |
 | `<YOUR_PUBLIC_IP>` | Your public IPv4 address for SSH and Grafana access | `terraform.tfvars`, `OWNER_CIDR` secret |
 | `<ALERT_EMAIL>` | Email address for AWS Budget and Alertmanager notifications | `terraform.tfvars`, `BUDGET_ALERT_EMAIL` secret |
+| `<SLACK_WEBHOOK_ID>` | Slack incoming webhook path for Alertmanager | `monitoring/alertmanager/alertmanager.yml` |
 
 ## Setup Steps
 
@@ -129,6 +136,19 @@ Replace these placeholders when configuring GitHub Secrets, Terraform variables,
    - Secret `EC2_SSH_PUBLIC_KEY` = matching SSH public key
    - Secret `BUDGET_ALERT_EMAIL` = `<ALERT_EMAIL>`
    - Variable `AWS_REGION` = `<AWS_REGION>`
+
+### Milestone 5: Monitoring & Alerting
+
+1. Set a strong `GRAFANA_ADMIN_PASSWORD` in `/opt/autoship/.env` on the server (never commit `.env`).
+2. Replace `<SLACK_WEBHOOK_ID>` in `monitoring/alertmanager/alertmanager.yml` with your Slack incoming webhook (or configure SMTP email).
+3. Start the full stack on the server:
+   ```bash
+   docker compose --env-file .env.deploy up -d
+   ```
+4. Access Grafana at `http://<EC2_PUBLIC_IP>:3001` (allowed only from `<YOUR_PUBLIC_IP>/32`) and Prometheus/Alertmanager via SSH tunnel:
+   ```bash
+   ssh -L 9090:localhost:9090 -L 9093:localhost:9093 ubuntu@<EC2_PUBLIC_IP>
+   ```
 
 ## Destroying the Cloud Environment
 

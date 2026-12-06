@@ -21,6 +21,96 @@ services:
     networks:
       - autoship
 
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: autoship-prometheus
+    restart: unless-stopped
+    ports:
+      # Localhost-only: access via SSH tunnel (ssh -L 9090:localhost:9090)
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+    networks:
+      - autoship
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: autoship-blackbox
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks:
+      - autoship
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: autoship-node-exporter
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    networks:
+      - autoship
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: autoship-cadvisor
+    restart: unless-stopped
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - autoship
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: autoship-alertmanager
+    restart: unless-stopped
+    ports:
+      # Localhost-only: access via SSH tunnel (ssh -L 9093:localhost:9093)
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - autoship
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: autoship-grafana
+    restart: unless-stopped
+    ports:
+      # Restricted in AWS Security Group to owner_cidr (<YOUR_PUBLIC_IP>/32)
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-in-env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - autoship
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
 networks:
   autoship:
     driver: bridge
