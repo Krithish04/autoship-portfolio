@@ -126,7 +126,7 @@ jobs:
 
       # Stage 4a: Trivy filesystem scan on app dependencies
       - name: Trivy filesystem report (JSON)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "./app"
@@ -135,7 +135,7 @@ jobs:
           exit-code: "0"
 
       - name: Trivy filesystem gate (HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "./app"
@@ -160,7 +160,7 @@ jobs:
 
       # Stage 4b: Trivy scan on the built Docker image
       - name: Trivy image report (JSON)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "image"
           image-ref: "${{ steps.meta.outputs.image }}:${{ github.sha }}"
@@ -179,7 +179,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Trivy image gate (HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "image"
           image-ref: "${{ steps.meta.outputs.image }}:${{ github.sha }}"
@@ -213,6 +213,9 @@ jobs:
     name: "6. Infrastructure (Terraform)"
     runs-on: ubuntu-latest
     needs: [lint, test]
+    env:
+      HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
+      HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
     outputs:
       public_ip: ${{ steps.tf_output.outputs.public_ip }}
     steps:
@@ -234,8 +237,6 @@ jobs:
 
       - name: Configure AWS credentials via GitHub OIDC
         if: env.HAS_AWS_OIDC == 'true'
-        env:
-          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
@@ -244,9 +245,6 @@ jobs:
       - name: Terraform init (remote S3 state)
         if: env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
         working-directory: infra/terraform
-        env:
-          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
-          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
         run: |
           terraform init \
             -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
@@ -258,8 +256,6 @@ jobs:
         if: github.event_name == 'pull_request' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
         working-directory: infra/terraform
         env:
-          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
-          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
           TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
           TF_VAR_owner_cidr: ${{ secrets.OWNER_CIDR }}
           TF_VAR_ssh_public_key: ${{ secrets.EC2_SSH_PUBLIC_KEY }}
@@ -273,8 +269,6 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
         working-directory: infra/terraform
         env:
-          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
-          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
           TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
           TF_VAR_owner_cidr: ${{ secrets.OWNER_CIDR }}
           TF_VAR_ssh_public_key: ${{ secrets.EC2_SSH_PUBLIC_KEY }}
@@ -288,9 +282,6 @@ jobs:
         id: tf_output
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HAS_AWS_OIDC == 'true' && env.HAS_TF_BACKEND == 'true'
         working-directory: infra/terraform
-        env:
-          HAS_AWS_OIDC: ${{ secrets.AWS_OIDC_ROLE_ARN != '' }}
-          HAS_TF_BACKEND: ${{ secrets.TF_STATE_BUCKET != '' }}
         run: echo "public_ip=$(terraform output -raw public_ip)" >> "$GITHUB_OUTPUT"
 
   # Stages 7-9: Deploy to EC2, verify /api/health, and auto-rollback on failure
